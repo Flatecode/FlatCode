@@ -73,7 +73,12 @@ describe('project boundary', () => {
     expect((await prepare('write_file', { path: join(outside, 'x'), content: '' })).permission.kind).toBe('outside')
     expect((await prepare('write_file', { path: 'b.txt', content: 'b' })).permission.kind).toBe('edit')
     expect((await prepare('write_file', { path: '.git/hooks/pre-commit', content: 'x' })).permission.kind).toBe('outside')
-    expect([isProtected('.GIT/config'), isProtected('.git./config'), isProtected('.gitignore')]).toEqual([true, true, false])
+    expect([isProtected('.GIT/config'), isProtected('.git./config'), isProtected('.git::$INDEX_ALLOCATION/config'), isProtected('.gitignore')]).toEqual([
+      true,
+      true,
+      true,
+      false
+    ])
   })
 
   it('never replaces an outside file it has not read', async () => {

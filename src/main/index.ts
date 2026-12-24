@@ -1,7 +1,8 @@
 import { promises as fs } from 'node:fs'
 import { extname, join, resolve } from 'node:path'
-import { app, BrowserWindow, Menu, nativeTheme, net, protocol, safeStorage, session, shell } from 'electron'
+import { app, BrowserWindow, Menu, nativeTheme, protocol, safeStorage, session, shell } from 'electron'
 import { registerIpc, sendEvent } from './ipc'
+import { netFetch } from './net-fetch'
 import { createServices, type Services } from './services'
 import { isInside } from './tools/paths'
 import { logError } from './util'
@@ -133,8 +134,7 @@ async function start(): Promise<void> {
       encrypt: (plain) => safeStorage.encryptStringAsync(plain),
       decrypt: async (cipher) => (await safeStorage.decryptStringAsync(cipher)).result
     },
-    // Chromium's network stack, so system proxies and certificates work.
-    fetch: (url, init) => net.fetch(url, init),
+    fetch: netFetch,
     groqBaseUrl: groqBaseUrl(),
     setTitleBar: (dark) => {
       if (window && process.platform !== 'darwin') window.setTitleBarOverlay(overlay(dark))

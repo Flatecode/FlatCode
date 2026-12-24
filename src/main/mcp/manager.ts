@@ -16,7 +16,7 @@ import {
 } from '@shared/types'
 import type { FetchLike } from '../groq/client'
 import type { SecretStore } from '../secrets'
-import { childEnv } from '../terminal/shells'
+import { childEnv, windowsCommandExists } from '../terminal/shells'
 import { ToolInputError, type Tool } from '../tools/types'
 import { wrapUntrusted } from '../tools/untrusted'
 import { errorMessage, logError, newId, readJson, truncateMiddle, writeFileAtomic } from '../util'
@@ -234,6 +234,8 @@ export class McpManager {
     let stderr = ''
     let transport: Transport
     if (input.transport.type === 'stdio') {
+      // There a missing command is reported by cmd.exe, in the system's language, not as an error here.
+      if (process.platform === 'win32' && !windowsCommandExists(input.transport.command)) throw new Error(NOT_FOUND)
       const stdio = new StdioClientTransport({
         command: input.transport.command,
         args: input.transport.args,
@@ -362,9 +364,11 @@ function contentToText(content: unknown, structured: unknown): string {
   return text || (structured ? JSON.stringify(structured, null, 2) : '(no output)')
 }
 
+const NOT_FOUND = 'The command was not found. Check that it is installed and on your PATH.'
+
 function friendly(error: unknown): string {
   const message = errorMessage(error)
-  if (/ENOENT/.test(message)) return 'The command was not found. Check that it is installed and on your PATH.'
+  if (/ENOENT/.test(message)) return NOT_FOUND
   if (/Connection closed/i.test(message)) return 'The server exited before it finished starting.'
   if (/\b401\b|unauthorized/i.test(message)) return 'The server refused the credentials (401). Check the headers.'
   if (/net::ERR_|fetch failed|ECONNREFUSED|ENOTFOUND/.test(message)) {

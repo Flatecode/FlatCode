@@ -77,11 +77,35 @@ describe('fetching pages', () => {
     expect(page.text).toContain('npm i')
     expect(page.text).not.toMatch(/evil|Menu/)
   })
+  it('reads pages that leave out the html and body tags', () => {
+    const page = htmlToMarkdown('<!doctype html><title>Docs</title><h1>Guide</h1><p>Port 8080 is the default.')
+    expect(page.title).toBe('Docs')
+    expect(page.text).toContain('Port 8080 is the default.')
+  })
   it('passes JSON through and refuses binary files', async () => {
     const url = new URL('https://x.dev/a')
     expect((await fetchPage(html('{"a":1}', 'application/json'), url, signal)).text).toBe('{"a":1}')
     await expect(fetchPage(html('x', 'image/png'), url, signal)).rejects.toThrow('image/png')
     await expect(fetchPage(async () => new Response('', { status: 404 }), url, signal)).rejects.toThrow('404')
+  })
+  it('follows redirects on the same site, but not to another one', async () => {
+    const asked: string[] = []
+    const site = async (url: string): Promise<Response> => {
+      asked.push(url)
+      const to = (location: string): Response => new Response(null, { status: 302, headers: { location } })
+      if (url === 'http://x.dev/a') return to('https://www.x.dev/a')
+      if (url === 'https://www.x.dev/a') return to('/b')
+      if (url === 'https://x.dev/out') return to('http://localhost:9000/admin')
+      if (url === 'https://x.dev/meta') return to('http://169.254.169.254/latest')
+      if (url === 'https://x.dev/loop') return to('/loop')
+      return new Response('landed', { headers: { 'content-type': 'text/plain' } })
+    }
+    const page = (path: string): ReturnType<typeof fetchPage> => fetchPage(site, new URL(path), signal)
+    expect(await page('http://x.dev/a')).toMatchObject({ url: 'https://www.x.dev/b', text: 'landed' })
+    await expect(page('https://x.dev/out')).rejects.toThrow('redirects to another site: http://localhost:9000/admin')
+    await expect(page('https://x.dev/meta')).rejects.toThrow('not allowed')
+    await expect(page('https://x.dev/loop')).rejects.toThrow('too many times')
+    expect(asked.filter((url) => /localhost|169/.test(url))).toEqual([])
   })
   it('only takes web addresses', () => {
     for (const url of ['file:///etc/passwd', 'ftp://x', 'nope', 'http://169.254.169.254/latest']) expect(() => parseWebUrl(url)).toThrow()

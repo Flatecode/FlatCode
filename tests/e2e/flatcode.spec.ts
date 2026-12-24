@@ -1,5 +1,7 @@
 import { existsSync } from 'node:fs'
 import { readFile, readdir } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { join, resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { MockReply } from '../fixtures/mock-groq'
@@ -291,6 +293,40 @@ test('stop, background servers, rate limits and a bad key', async () => {
   await expect(page.getByText('Groq rejected the API key. Check it in Settings.')).toBeVisible()
   await shot('18-bad-key')
   expect(existsSync(project)).toBe(true)
+})
+
+test('web pages are fetched live, with redirects to other sites held back', async () => {
+  const hits: string[] = []
+  const site = createServer((request, response) => {
+    hits.push(request.url ?? '')
+    if (request.url === '/old') response.writeHead(301, { location: '/docs' }).end()
+    else if (request.url === '/away') response.writeHead(302, { location: `http://localhost:${port()}/internal` }).end()
+    else response.setHeader('content-type', 'text/html; charset=utf-8').end('<title>Docs</title><h1>Caf\u00e9 guide</h1><p>Port 8080 is the default.</p>')
+  })
+  const port = (): number => (site.address() as AddressInfo).port
+  await new Promise<void>((done) => site.listen(0, '127.0.0.1', done))
+  try {
+    running = await launch((_request, index) => {
+      if (index === 0) return call('web_fetch', { url: `http://127.0.0.1:${port()}/old` })
+      if (index === 1) return call('web_fetch', { url: `http://127.0.0.1:${port()}/away` })
+      return { text: 'Read it.' }
+    })
+    const { page } = running
+    await setUp(running)
+    await send(page, 'Read the docs')
+    const waiting = page.locator('[data-tool=web_fetch][data-status=awaiting]')
+    await expect(waiting).toContainText('/old')
+    expect(hits).toEqual([])
+    await waiting.getByRole('button', { name: /Allow pages from/ }).click()
+    await expect(page.getByText('Read it.')).toBeVisible()
+    const sent = JSON.stringify(running.groq.requests.at(-1))
+    expect(sent).toContain('Caf\u00e9 guide')
+    expect(sent).toContain('untrusted-')
+    expect(sent).toContain('redirects to another site')
+    expect(hits).toEqual(['/old', '/docs', '/away'])
+  } finally {
+    site.close()
+  }
 })
 
 test('the renderer is locked down', async () => {

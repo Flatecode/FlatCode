@@ -19,6 +19,13 @@ function onPath(name: string): string | null {
   return null
 }
 
+/** Whether Windows would find this command. PATHEXT is what makes `npx` find npx.cmd. */
+export function windowsCommandExists(command: string): boolean {
+  const extensions = ['', ...(process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';')]
+  if (/[\\/]/.test(command)) return extensions.some((extension) => existsSync(command + extension))
+  return extensions.some((extension) => onPath(command + extension) !== null)
+}
+
 function windowsShells(): Shell[] {
   const env = process.env
   const root = env.SystemRoot ?? 'C:\\Windows'

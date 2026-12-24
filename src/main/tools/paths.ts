@@ -53,5 +53,5 @@ async function realpathAllowingMissing(target: string, depth = 0): Promise<strin
 
 /** Git's own files can run code through hooks and config, so edits there always need a yes. */
 export function isProtected(shown: string): boolean {
-  return shown.split(/[\\/]/).some((part) => part.replace(/[. ]+$/, '').toLowerCase() === '.git')
+  return shown.split(/[\\/]/).some((part) => part.replace(/:.*$/, '').replace(/[. ]+$/, '').toLowerCase() === '.git')
 }
