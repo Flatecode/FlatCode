@@ -91,7 +91,12 @@ function createHandlers(services: Services, getWindow: () => BrowserWindow | nul
 
     'key:status': () => secrets.keyStatus(),
     'key:set': async ({ key }) => {
-      await services.verifyKey(key)
+      await services.verifyKey(key).catch((error: unknown) => {
+        if (error instanceof GroqError && error.status === 401) {
+          throw new Error('Groq rejected this key. Check that you copied all of it.', { cause: error })
+        }
+        throw error
+      })
       await secrets.setGroqKey(key)
       models.clear()
       return secrets.keyStatus()

@@ -150,7 +150,7 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
         {label}
       </label>
       {children(id)}
-      {error ? <p className="text-bad">{error}</p> : hint ? <p className="text-ink-3">{hint}</p> : null}
+      {error ? <p role="alert" className="text-bad">{error}</p> : hint ? <p className="text-ink-3">{hint}</p> : null}
     </div>
   )
 }

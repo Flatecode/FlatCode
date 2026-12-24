@@ -106,6 +106,11 @@ test('first run, then a feature from request to passing tests', async () => {
   const { page, project, dataDir, shot } = running
   await expect(page.getByRole('heading', { name: 'Set up FlatCode' })).toBeVisible()
   await shot('01-setup')
+  running.groq.rejectKey = true
+  await page.getByLabel('Groq API key').fill('gsk_wrong_key_0000000000')
+  await page.getByRole('button', { name: 'Check and save' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Groq rejected this key. Check that you copied all of it.')
+  running.groq.rejectKey = false
   await setUp(running)
   await expect(page.getByRole('button', { name: 'Model' })).toContainText('gpt-oss-120b')
   await shot('02-new-chat')

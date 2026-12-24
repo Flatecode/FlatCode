@@ -46,7 +46,8 @@ export class WebSearcher {
       signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
       headers: { 'User-Agent': USER_AGENT, 'Accept-Language': 'en-US,en;q=0.8' }
     })
-    if (response.status !== 200) throw new Error(`it answered with status ${response.status}`)
+    // It sends its human check with status 202.
+    if (response.status !== 200 && response.status !== 202) throw new Error(`it answered with status ${response.status}`)
     return { provider: 'DuckDuckGo', sources: parseDuckDuckGo(await response.text()) }
   }
 
