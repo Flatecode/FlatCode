@@ -118,6 +118,8 @@ function serveRenderer(): void {
 async function start(): Promise<void> {
   Menu.setApplicationMenu(null)
   serveRenderer()
+  // Otherwise Chromium downloads dictionaries from Google.
+  session.defaultSession.setSpellCheckerEnabled(false)
   session.defaultSession.setPermissionRequestHandler((_contents, permission, callback) =>
     callback(permission === 'clipboard-sanitized-write')
   )

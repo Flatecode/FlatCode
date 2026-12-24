@@ -367,5 +367,8 @@ function friendly(error: unknown): string {
   if (/ENOENT/.test(message)) return 'The command was not found. Check that it is installed and on your PATH.'
   if (/Connection closed/i.test(message)) return 'The server exited before it finished starting.'
   if (/\b401\b|unauthorized/i.test(message)) return 'The server refused the credentials (401). Check the headers.'
+  if (/net::ERR_|fetch failed|ECONNREFUSED|ENOTFOUND/.test(message)) {
+    return `The address could not be reached (${message.replace(/^.*?(net::ERR_\w+).*$/, '$1')}).`
+  }
   return message
 }

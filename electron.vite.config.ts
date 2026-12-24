@@ -25,6 +25,6 @@ export default defineConfig({
     resolve: { alias: shared },
     plugins: [react(), tailwindcss()],
     worker: { format: 'es' },
-    build: { rollupOptions: { input: 'src/renderer/index.html' }, chunkSizeWarningLimit: 5000 }
+    build: { minify: true, rollupOptions: { input: 'src/renderer/index.html' }, chunkSizeWarningLimit: 5000 }
   }
 })
