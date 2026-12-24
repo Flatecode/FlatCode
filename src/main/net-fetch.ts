@@ -10,7 +10,7 @@ import { AbortError } from './util'
  * with the 3xx response, as the standard says, so the caller can decide whether to go there.
  */
 export const netFetch: FetchLike = (url, init) => {
-  if (init?.redirect !== 'manual') return net.fetch(url, init)
+  if (init?.redirect !== 'manual' || init.body) return net.fetch(url, init)
   return new Promise((resolve, reject) => {
     const { signal } = init
     if (signal?.aborted) return reject(new AbortError())
