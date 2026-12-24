@@ -35,6 +35,7 @@ import {
 } from './context'
 import { ApprovalBroker, decide } from './permissions'
 import { detectChecks, loadInstructions, topLevelListing } from './project'
+import type { ServiceState } from '../mcp/manager'
 import { buildSystemPrompt } from './prompt'
 import { LOADER, loaderTool, markLoaded, selectTools } from './tool-loader'
 
@@ -51,6 +52,10 @@ export interface AgentDeps {
   resolveModel: (id: string | null) => Promise<ModelInfo>
   /** Built-in tools plus those of the connected MCP servers. */
   getTools: () => Tool[]
+  /** GitHub and Roblox Studio, when they are turned on. */
+  getServices: () => ServiceState[]
+  /** Gives services that lost their connection another try. */
+  reviveServices: () => Promise<void>
   shellLabel: () => string
   emit: (event: AgentEvent) => void
   onFilesChanged: (projectPath: string) => void
@@ -186,7 +191,7 @@ export class Agent {
   private async loop(chat: Chat, run: Run): Promise<void> {
     const signal = run.controller.signal
     const session = this.session(chat.id)
-    const checks = await detectChecks(chat.projectPath)
+    const [checks] = await Promise.all([detectChecks(chat.projectPath), this.deps.reviveServices()])
     let step = 0
     let badCalls = 0
     let editedSinceCheck = false
@@ -462,6 +467,7 @@ export class Agent {
       mode: chat.mode,
       listing,
       checks,
+      services: this.deps.getServices(),
       instructions,
       maxInstructionChars: Math.min(40_000, budget.prompt),
       today: new Date().toISOString().slice(0, 10)

@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { mcpServerInput } from '@shared/ipc'
 import {
   MCP_MAX_ENABLED,
+  serviceOf,
   type ConnectRequest,
   type ConnectResult,
   type McpSecretEntry,
@@ -14,7 +15,8 @@ import {
   type McpServerView,
   type McpStatus,
   type McpTestResult,
-  type McpToolInfo
+  type McpToolInfo,
+  type ServiceId
 } from '@shared/types'
 import type { FetchLike } from '../groq/client'
 import type { SecretStore } from '../secrets'
@@ -22,10 +24,11 @@ import { childEnv, windowsCommandExists } from '../terminal/shells'
 import { describeService, GITHUB } from './services'
 import { ToolInputError, type Tool } from '../tools/types'
 import { wrapUntrusted } from '../tools/untrusted'
-import { errorMessage, logError, newId, readJson, truncateMiddle, writeFileAtomic } from '../util'
+import { errorMessage, logError, newId, readJson, sleep, truncateMiddle, writeFileAtomic } from '../util'
 
 const CONNECT_TIMEOUT_MS = 60_000
 const CALL_TIMEOUT_MS = 300_000
+const REVIVE_WAIT_MS = 8_000
 
 /** On disk, secret values are always null; the real ones live encrypted in the SecretStore. */
 const savedServer = mcpServerInput.extend({ id: z.string() })
@@ -44,6 +47,13 @@ interface Connection {
   tools: RemoteTool[]
   /** Bumped on every connect or disconnect, so late results of an old attempt are ignored. */
   generation: number
+}
+
+export interface ServiceState {
+  service: ServiceId
+  /** What the names of its tools start with. */
+  prefix: string
+  connected: boolean
 }
 
 export class McpLimitError extends Error {
@@ -163,6 +173,33 @@ export class McpManager {
     await Promise.all(this.servers.map((server) => this.disconnect(server.id)))
   }
 
+  /**
+   * Called before the agent starts. Studio is often opened after FlatCode, so services that are on
+   * but not connected get another try. A slow one is not waited for long.
+   */
+  async reviveServices(): Promise<void> {
+    const waiting = this.servers.filter((server) => {
+      const { status } = this.connection(server.id)
+      return server.enabled && serviceOf(server.transport) !== null && (status === 'error' || status === 'connecting')
+    })
+    if (waiting.length === 0) return
+    const settled = async ({ id }: SavedServer): Promise<void> => {
+      if (this.connection(id).status === 'error') return this.connect(id)
+      while (this.connection(id).status === 'connecting') await sleep(50)
+    }
+    await Promise.race([Promise.all(waiting.map(settled)), sleep(REVIVE_WAIT_MS)])
+  }
+
+  /** The known services that are turned on, for the agent's instructions. */
+  services(): ServiceState[] {
+    return this.servers.flatMap((server) => {
+      const service = serviceOf(server.transport)
+      if (!service || !server.enabled) return []
+      const { status, tools } = this.connection(server.id)
+      return [{ service, prefix: toolPrefix(server.name), connected: status === 'connected' && tools.length > 0 }]
+    })
+  }
+
   /** Tools of all connected servers, in the same shape as the built-in ones. */
   tools(): Tool[] {
     const used = new Set<string>()
@@ -215,7 +252,11 @@ export class McpManager {
     Object.assign(connection, { status: 'connecting', error: null, tools: [] })
     this.changed()
     try {
-      const { client, tools } = await this.open(server, await this.secrets.getMcp(id))
+      const { client, tools } = await this.open(server, await this.secrets.getMcp(id), (changed) => {
+        if (connection.generation !== generation || connection.status !== 'connected') return
+        connection.tools = changed
+        this.changed()
+      })
       if (connection.generation !== generation) {
         await client.close()
         return
@@ -244,9 +285,23 @@ export class McpManager {
 
   private async open(
     input: McpServerInput,
-    secrets: Record<string, string>
+    secrets: Record<string, string>,
+    onTools?: (tools: RemoteTool[]) => void
   ): Promise<{ client: Client; tools: RemoteTool[] }> {
-    const client = new Client({ name: 'FlatCode', version: this.version })
+    const client: Client = new Client(
+      { name: 'FlatCode', version: this.version },
+      {
+        // Servers such as Studio's can gain or lose tools while they run.
+        listChanged: {
+          tools: {
+            autoRefresh: false,
+            onChanged: () => {
+              if (onTools) listTools(client).then(onTools, (error: unknown) => logError('listing connector tools', error))
+            }
+          }
+        }
+      }
+    )
     let stderr = ''
     let transport: Transport
     if (input.transport.type === 'stdio') {
@@ -268,16 +323,7 @@ export class McpManager {
     }
     try {
       await client.connect(transport, { timeout: CONNECT_TIMEOUT_MS })
-      const tools: RemoteTool[] = []
-      if (client.getServerCapabilities()?.tools) {
-        let cursor: string | undefined
-        do {
-          const page = await client.listTools(cursor ? { cursor } : {}, { timeout: CONNECT_TIMEOUT_MS })
-          tools.push(...page.tools)
-          cursor = page.nextCursor
-        } while (cursor && tools.length < 1000)
-      }
-      return { client, tools }
+      return { client, tools: await listTools(client) }
     } catch (error) {
       await client.close().catch(() => undefined)
       const detail = stderr.trim() ? `\n${stderr.trim()}` : ''
@@ -325,6 +371,18 @@ export class McpManager {
   }
 }
 
+async function listTools(client: Client): Promise<RemoteTool[]> {
+  const tools: RemoteTool[] = []
+  if (!client.getServerCapabilities()?.tools) return tools
+  let cursor: string | undefined
+  do {
+    const page = await client.listTools(cursor ? { cursor } : {}, { timeout: CONNECT_TIMEOUT_MS })
+    tools.push(...page.tools)
+    cursor = page.nextCursor
+  } while (cursor && tools.length < 1000)
+  return tools
+}
+
 function secretEntries(input: McpServerInput): McpSecretEntry[] {
   return input.transport.type === 'stdio' ? input.transport.env : input.transport.headers
 }
@@ -350,9 +408,13 @@ function slug(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'server'
 }
 
+function toolPrefix(server: string): string {
+  return `mcp__${slug(server).slice(0, 20)}__`
+}
+
 /** Groq allows letters, digits, _ and - in tool names, up to 64 characters. */
 export function uniqueName(server: string, tool: string, used: Set<string>): string {
-  const base = `mcp__${slug(server).slice(0, 20)}__${tool.replace(/[^a-zA-Z0-9_-]+/g, '_')}`.slice(0, 64)
+  const base = `${toolPrefix(server)}${tool.replace(/[^a-zA-Z0-9_-]+/g, '_')}`.slice(0, 64)
   let name = base
   for (let n = 2; used.has(name); n++) name = `${base.slice(0, 60)}_${n}`
   used.add(name)

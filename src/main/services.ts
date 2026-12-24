@@ -62,6 +62,8 @@ export async function createServices(options: ServiceOptions) {
     getSettings: () => store.getSettings(),
     resolveModel: (id) => models.resolve(id),
     getTools: () => [...builtIn, ...mcp.tools()],
+    getServices: () => mcp.services(),
+    reviveServices: () => mcp.reviveServices(),
     shellLabel: () => resolveShell(store.getSettings().shell).label,
     emit: options.emit.agent,
     onFilesChanged: options.emit.files

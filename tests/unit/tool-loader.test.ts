@@ -1,8 +1,9 @@
-import { resolve } from 'node:path'
+import { writeFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { LOADER } from '../../src/main/agent/tool-loader'
 import type { ChatRequest } from '../../src/main/groq/types'
-import { createHarness, type Harness } from '../fixtures/harness'
+import { createHarness, until, type Harness } from '../fixtures/harness'
 import type { MockReply, MockScript } from '../fixtures/mock-groq'
 
 let h: Harness
@@ -81,5 +82,50 @@ describe('connector tools', () => {
     await start((_request, index) => (index === 0 ? call(LOADER, { tools: ['zzz'] }) : { text: 'done' }), 60)
     await h.run('go')
     expect(h.tools()[0]).toMatchObject({ status: 'error', output: expect.stringContaining('No connector tool matches') })
+  })
+})
+
+describe('connected services', () => {
+  /** Recognized as Roblox Studio by its launcher's path, which the stand-in ignores. */
+  const studio = (needs: string): Promise<{ status: string }> =>
+    h.services.mcp.save(null, {
+      name: 'Roblox Studio',
+      enabled: true,
+      transport: {
+        type: 'stdio',
+        command: process.execPath,
+        args: [resolve('tests/fixtures/mcp-server.mjs'), 'stdio', 'C:\\Roblox\\mcp.bat'],
+        env: [{ name: 'FIXTURE_NEEDS', value: needs }]
+      }
+    })
+  const system = (index: number): string => String(h.groq.requests[index]?.messages[0]?.content)
+
+  it('are explained to the agent, and picked up when Studio opens after FlatCode', async () => {
+    h = await createHarness((_request, index) => (index === 1 ? call('mcp__roblox_studio__echo', { text: 'door' }) : { text: 'ok' }))
+    const open = join(h.dataDir, 'studio-open')
+    expect((await studio(open)).status).toBe('error')
+    await h.run('add a door to my game')
+    expect(system(0)).toContain('Roblox Studio is set up but cannot be reached')
+
+    await writeFile(open, '')
+    await h.run('try again')
+    expect(system(1)).toContain('make the change in Studio with these tools')
+    expect(names(h.groq.requests[1])).toContain('mcp__roblox_studio__echo')
+    expect(h.tools().at(-1)).toMatchObject({ status: 'done', output: expect.stringContaining('echo: door') })
+  })
+
+  it('are not mentioned when there are none', async () => {
+    h = await createHarness(() => ({ text: 'ok' }))
+    await h.run('hi')
+    expect(system(0)).not.toContain('Connected services')
+  })
+
+  it('offers tools that a server adds while it runs', async () => {
+    h = await createHarness((_request, index) => (index === 0 ? call('mcp__roblox_studio__grow', {}) : { text: 'ok' }))
+    expect((await studio(process.execPath)).status).toBe('connected')
+    await h.run('go')
+    await until(() => h.services.mcp.list()[0]?.tools.some((tool) => tool.name === 'late') === true)
+    await h.run('again')
+    expect(names(h.groq.requests.at(-1))).toContain('mcp__roblox_studio__late')
   })
 })

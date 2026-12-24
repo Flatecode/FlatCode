@@ -1,4 +1,5 @@
 import type { PermissionMode } from '@shared/types'
+import type { ServiceState } from '../mcp/manager'
 import { truncateMiddle } from '../util'
 
 export interface PromptInput {
@@ -8,6 +9,7 @@ export interface PromptInput {
   mode: PermissionMode
   listing: string
   checks: string[]
+  services: ServiceState[]
   instructions: string | null
   /** Rough cap for FLATCODE.md, so it cannot crowd out the work on small plans. */
   maxInstructionChars: number
@@ -18,6 +20,17 @@ const MODE_TEXT: Record<PermissionMode, string> = {
   ask: 'The user approves each edit, command, web request and connector call.',
   edits: 'File edits inside the project run without asking. Commands, web requests and connector calls need approval.',
   full: 'Actions run without asking, except outside the project folder. Avoid destructive or irreversible steps unless the user asked for them.'
+}
+
+function describeService({ service, prefix, connected }: ServiceState): string {
+  if (service === 'roblox') {
+    return connected
+      ? `- Roblox Studio (${prefix} tools). When the user asks for something in their Roblox game or place, make the change in Studio with these tools. Do not write it to files in the project folder unless the project syncs its files into Studio, for example with Rojo. Start with list_roblox_studios, because the other tools need its studio_id. Look at what exists with search_game_tree and script_read. Create and change scripts with multi_edit, and parts, models, UI and properties with execute_luau in the Edit data model. Then check it: read it back, or playtest with start_stop_play and get_console_output and stop the playtest afterwards.`
+      : '- Roblox Studio is set up but cannot be reached right now. If the task needs it, ask the user to open Studio and check that "Enable Studio as MCP server" is on (Assistant, the ... menu, Manage MCP Servers). Do not write files as a substitute.'
+  }
+  return connected
+    ? `- GitHub (${prefix} tools). Use these to read and change repositories, files, issues, pull requests and Actions on GitHub when the user asks for something there. That request is permission to commit what they asked for. Use the branch the user names, otherwise the default branch, and do not create branches they did not ask for. Read a file on GitHub before you replace it. For code in the project folder, edit the local files.`
+    : '- GitHub is set up but cannot be reached right now. If the task needs it, ask the user to check it in Settings, Connectors.'
 }
 
 export function buildSystemPrompt(input: PromptInput): string {
@@ -48,6 +61,7 @@ Answers:
 - Permissions: ${MODE_TEXT[input.mode]}
 - Top level: ${input.listing || '(empty folder)'}${input.checks.length ? `\n- Checks this project defines: ${input.checks.join(', ')}` : ''}`
   ]
+  if (input.services.length > 0) sections.push(`Connected services:\n${input.services.map(describeService).join('\n')}`)
   if (input.instructions) {
     sections.push(
       `Project instructions from FLATCODE.md, written by the user. Follow them:\n${truncateMiddle(input.instructions, input.maxInstructionChars)}`
