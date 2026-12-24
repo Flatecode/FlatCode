@@ -4,6 +4,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join, resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
+import { startHttp } from '../fixtures/mcp-server.mjs'
 import type { MockReply } from '../fixtures/mock-groq'
 import { launch, send, setUp, type RunningApp } from './app'
 
@@ -293,6 +294,39 @@ test('stop, background servers, rate limits and a bad key', async () => {
   await expect(page.getByText('Groq rejected the API key. Check it in Settings.')).toBeVisible()
   await shot('18-bad-key')
   expect(existsSync(project)).toBe(true)
+})
+
+test('a Streamable HTTP connector works, and a refused login says so', async () => {
+  const server = await startHttp('abc12345')
+  try {
+    running = await launch((_request, index) => (index === 0 ? call('mcp__remote__echo', { text: 'over http' }) : { text: 'All good.' }))
+    const { page } = running
+    await setUp(running)
+    await page.keyboard.press('Control+,')
+    await page.getByRole('tab', { name: 'Connectors' }).click()
+    await page.getByRole('button', { name: 'Add connector' }).click()
+    await page.getByLabel('Name', { exact: true }).fill('Remote')
+    await page.getByRole('radio', { name: /HTTP/ }).click()
+    await page.getByLabel('URL').fill(server.url)
+    await page.getByRole('button', { name: 'Test connection' }).click()
+    await expect(page.getByText(/refused the credentials/)).toBeVisible()
+    await page.getByRole('button', { name: 'Add header' }).click()
+    await page.getByLabel('Headers name').fill('Authorization')
+    await page.getByLabel('Value for Authorization').fill('Bearer abc12345')
+    await page.getByRole('button', { name: 'Test connection' }).click()
+    await expect(page.getByText('Connected. 2 tools available.')).toBeVisible()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.getByTestId('connector-count')).toHaveText('1 of 10 on')
+    await page.keyboard.press('Escape')
+
+    await send(page, 'Try the remote server')
+    const card = page.locator('[data-tool=mcp__remote__echo]')
+    await card.getByRole('button', { name: 'Allow', exact: true }).click()
+    await expect(page.getByText('All good.')).toBeVisible()
+    expect(JSON.stringify(running.groq.requests.at(-1)?.messages)).toContain('echo: over http')
+  } finally {
+    server.close()
+  }
 })
 
 test('web pages are fetched live, with redirects to other sites held back', async () => {

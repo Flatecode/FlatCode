@@ -323,11 +323,11 @@ export function Select({ id, value, options, onChange, label }: { id?: string; v
   )
 }
 
-let openDialogs = 0
+/** Open dialogs, the topmost last. Only that one answers the keyboard. */
+const dialogStack: symbol[] = []
 /** The page behind a dialog can be neither clicked nor reached by keyboard or screen reader. */
-function setPageInert(change: 1 | -1): void {
-  openDialogs += change
-  document.getElementById('root')?.toggleAttribute('inert', openDialogs > 0)
+function updatePageInert(): void {
+  document.getElementById('root')?.toggleAttribute('inert', dialogStack.length > 0)
 }
 
 /** Modal surface that traps focus and gives it back when closed. */
@@ -339,12 +339,16 @@ export function Dialog({ label, onClose, children, className }: { label: string;
   })
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null
-    setPageInert(1)
+    const self = Symbol('dialog')
+    dialogStack.push(self)
+    updatePageInert()
     const focusable = (): HTMLElement[] => [
       ...(panel.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea, [tabindex="0"]') ?? [])
     ]
     if (!panel.current?.contains(document.activeElement)) panel.current?.focus()
+    // On the document, because focus falls back to the page when a focused button disappears.
     const onKey = (event: KeyboardEvent): void => {
+      if (dialogStack.at(-1) !== self) return
       if (event.key === 'Escape') {
         event.stopPropagation()
         onCloseRef.current()
@@ -357,11 +361,11 @@ export function Dialog({ label, onClose, children, className }: { label: string;
         ;(event.shiftKey ? all.at(-1) : all[0])?.focus()
       }
     }
-    const node = panel.current
-    node?.addEventListener('keydown', onKey)
+    document.addEventListener('keydown', onKey)
     return () => {
-      node?.removeEventListener('keydown', onKey)
-      setPageInert(-1)
+      document.removeEventListener('keydown', onKey)
+      dialogStack.splice(dialogStack.indexOf(self), 1)
+      updatePageInert()
       previous?.focus()
     }
   }, [])
