@@ -1,0 +1,43 @@
+appId: dev.flatcode.app
+productName: FlatCode
+copyright: Copyright (c) FlatCode contributors
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**
+  - package.json
+  - LICENSE
+  # Only what node-pty needs to run on Windows.
+  - '!node_modules/node-pty/{deps,src,scripts,third_party,typings,build,node-addon-api}/**'
+  - '!node_modules/node-pty/prebuilds/{darwin-*,win32-arm64}/**'
+  - '!node_modules/node-pty/**/*.{pdb,map,test.js}'
+  - '!node_modules/node-addon-api/**'
+asar: true
+# Programs cannot start from inside the archive.
+asarUnpack:
+  - node_modules/node-pty/**
+  - node_modules/@vscode/ripgrep*/**
+# node-pty ships ready-made N-API binaries that work with any Electron version.
+npmRebuild: false
+electronLanguages: [en-US]
+win:
+  target:
+    - target: nsis
+      arch: x64
+    - target: portable
+      arch: x64
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  artifactName: FlatCode-Setup-${version}.${ext}
+portable:
+  artifactName: FlatCode-Portable-${version}.${ext}
+electronFuses:
+  # RunAsNode stays on because node-pty uses it to close Windows terminals cleanly.
+  runAsNode: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableCookieEncryption: true
+  onlyLoadAppFromAsar: true
+  enableEmbeddedAsarIntegrityValidation: true
+publish: null

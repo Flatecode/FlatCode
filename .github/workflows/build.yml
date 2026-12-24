@@ -1,0 +1,108 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Use the tag as the version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
+
+      - name: Build the installer and the portable app
+        run: npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          # Optional. Ships inside the app, where anyone who downloads it can extract it.
+          FLATCODE_BUILT_IN_GROQ_KEY: ${{ secrets.GROQ_API_KEY }}
+
+      # The same tests a person would do by hand, on the packaged app, with a stand-in for Groq.
+      - name: Test the packaged app
+        run: npm run test:e2e -- --trace off
+        env:
+          FLATCODE_EXE: ${{ github.workspace }}\dist\win-unpacked\FlatCode.exe
+          SCREENSHOT_DIR: ${{ github.workspace }}\screenshots
+
+      - name: Check that both .exe files start
+        shell: pwsh
+        run: ./scripts/smoke-test.ps1
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: FlatCode-installer
+          path: dist/FlatCode-Setup-*.exe
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: FlatCode-portable
+          path: dist/FlatCode-Portable-*.exe
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: screenshots
+          path: screenshots
+          if-no-files-found: ignore
+          retention-days: 7
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: FlatCode-*
+          path: release
+          merge-multiple: true
+
+      - name: Attach both .exe files to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release/*.exe --clobber
+          else
+            gh release create "$TAG" release/*.exe --title "FlatCode $TAG" --generate-notes --verify-tag
+          fi
