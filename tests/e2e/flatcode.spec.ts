@@ -361,7 +361,7 @@ test('GitHub and Roblox Studio have their own connect buttons', async () => {
   await page.waitForTimeout(200)
   await shot('21-connectors-services')
 
-  await page.getByRole('dialog').getByRole('button', { name: 'Connect Roblox Studio' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Connect Roblox Studio', exact: true }).click()
   await shot('22-connect-roblox')
   await page.getByRole('button', { name: 'Connect', exact: true }).click()
   if (!windows) {
@@ -370,7 +370,7 @@ test('GitHub and Roblox Studio have their own connect buttons', async () => {
   }
   await expect(page.getByText('Roblox Studio is connected.')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByTestId('connector-count')).toHaveText('1 of 10 on')
-  await expect(page.getByRole('dialog').getByRole('button', { name: 'Connect Roblox Studio' })).toHaveCount(0)
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Connect Roblox Studio', exact: true })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await send(page, 'Say hi in Studio')
   await page.locator('[data-tool=mcp__roblox_studio__echo]').getByRole('button', { name: 'Allow', exact: true }).click()
