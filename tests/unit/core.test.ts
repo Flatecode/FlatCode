@@ -78,13 +78,26 @@ describe('storage', () => {
   it('stores the key encrypted and reads it back', async () => {
     const first = new SecretStore(dir, fakeEncryptor)
     await first.setGroqKey(key)
-    expect(await first.keyStatus()).toEqual({ hasKey: true, hint: '1234', persisted: true })
+    expect(await first.keyStatus()).toEqual({ hasKey: true, builtIn: false, hint: '1234', persisted: true })
     expect(await readFile(join(dir, 'secrets.json'), 'utf8')).not.toContain(key)
     const second = new SecretStore(dir, fakeEncryptor)
     await second.load()
     expect(await second.getGroqKey()).toBe(key)
     await second.clearGroqKey()
     expect(await second.keyStatus()).toMatchObject({ hasKey: false })
+  })
+
+  it('uses the built-in key until the user adds their own, and never stores or shows it', async () => {
+    const builtIn = 'gsk_builtinbuiltin5678'
+    const store = new SecretStore(dir, fakeEncryptor, builtIn)
+    expect(await store.getGroqKey()).toBe(builtIn)
+    expect(await store.keyStatus()).toEqual({ hasKey: true, builtIn: true, hint: null, persisted: true })
+    await store.setGroqKey(key)
+    expect(await store.getGroqKey()).toBe(key)
+    expect(await store.keyStatus()).toMatchObject({ builtIn: false, hint: '1234' })
+    await store.clearGroqKey()
+    expect(await store.getGroqKey()).toBe(builtIn)
+    expect(await readFile(join(dir, 'secrets.json'), 'utf8')).toBe('{"mcp":{}}')
   })
 
   it('never writes the key when the system cannot encrypt', async () => {

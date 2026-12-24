@@ -28,7 +28,9 @@ export class SecretStore {
 
   constructor(
     dir: string,
-    private readonly encryptor: Encryptor
+    private readonly encryptor: Encryptor,
+    /** The key that ships with the app, used until the user adds their own. */
+    private readonly builtInKey: string | null = null
   ) {
     this.path = join(dir, 'secrets.json')
   }
@@ -43,6 +45,10 @@ export class SecretStore {
   }
 
   async getGroqKey(): Promise<string | null> {
+    return (await this.ownKey()) ?? this.builtInKey
+  }
+
+  private async ownKey(): Promise<string | null> {
     if (this.memoryKey) return this.memoryKey
     if (!this.file.groqKey) return null
     try {
@@ -55,8 +61,9 @@ export class SecretStore {
   }
 
   async keyStatus(): Promise<KeyStatus> {
-    const key = await this.getGroqKey()
-    return { hasKey: key !== null, hint: key ? key.slice(-4) : null, persisted: Boolean(this.file.groqKey) }
+    const key = await this.ownKey()
+    if (!key && this.builtInKey) return { hasKey: true, builtIn: true, hint: null, persisted: true }
+    return { hasKey: key !== null, builtIn: false, hint: key ? key.slice(-4) : null, persisted: Boolean(this.file.groqKey) }
   }
 
   async setGroqKey(key: string): Promise<void> {

@@ -82,7 +82,7 @@ export const useApp = create<AppState>(() => ({
   fatal: null,
   info: null,
   settings: DEFAULT_SETTINGS,
-  key: { hasKey: false, hint: null, persisted: false },
+  key: { hasKey: false, builtIn: false, hint: null, persisted: false },
   models: { status: 'idle', models: [], recommended: null, error: null },
   projects: [],
   projectPath: null,

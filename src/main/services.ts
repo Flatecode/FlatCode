@@ -21,6 +21,7 @@ export interface ServiceOptions {
   encryptor: Encryptor
   fetch: FetchLike
   groqBaseUrl?: string
+  builtInKey?: string | null
   setTitleBar: (dark: boolean) => void
   emit: {
     agent: (event: AgentEvent) => void
@@ -36,7 +37,7 @@ export type Services = Awaited<ReturnType<typeof createServices>>
 /** Wires everything together. Nothing in here depends on Electron. */
 export async function createServices(options: ServiceOptions) {
   const store = new Store(options.dataDir)
-  const secrets = new SecretStore(options.dataDir, options.encryptor)
+  const secrets = new SecretStore(options.dataDir, options.encryptor, options.builtInKey)
   await Promise.all([store.load(), secrets.load()])
 
   const groq = new GroqClient(() => secrets.getGroqKey(), options.fetch, options.groqBaseUrl)

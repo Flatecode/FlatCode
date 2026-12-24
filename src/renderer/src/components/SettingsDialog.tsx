@@ -80,13 +80,21 @@ function GroqTab() {
             <div className="min-w-0 flex-1">
               <p className="font-medium">Groq API key</p>
               <p className="text-ink-3">
-                Ends in <span className="font-mono">{key.hint}</span>. {key.persisted ? 'Encrypted on this computer.' : 'Kept in memory until you close FlatCode.'}
+                {key.builtIn ? (
+                  'FlatCode came with a key that everyone using it shares. Add your own to have your own limits.'
+                ) : (
+                  <>
+                    Ends in <span className="font-mono">{key.hint}</span>. {key.persisted ? 'Encrypted on this computer.' : 'Kept in memory until you close FlatCode.'}
+                  </>
+                )}
               </p>
             </div>
-            <Button onClick={() => setReplacing(true)}>Replace</Button>
-            <Button variant="danger" onClick={() => setConfirming(true)}>
-              Remove
-            </Button>
+            <Button onClick={() => setReplacing(true)}>{key.builtIn ? 'Use my own' : 'Replace'}</Button>
+            {!key.builtIn && (
+              <Button variant="danger" onClick={() => setConfirming(true)}>
+                Remove
+              </Button>
+            )}
           </div>
         ) : (
           <KeyForm onSaved={() => setReplacing(false)} />
@@ -119,7 +127,7 @@ function GroqTab() {
         {models.status === 'error' && <p className="mt-2 rounded-md bg-bad-soft px-2.5 py-2">{models.error}</p>}
       </div>
       {confirming && (
-        <Confirm title="Remove your Groq key?" body="The agent cannot run until you add a key again." action="Remove key" onClose={() => setConfirming(false)} onConfirm={() => void attempt(clearKey)} />
+        <Confirm title="Remove your Groq key?" body="If FlatCode came with a key, it goes back to that one. Otherwise the agent cannot run until you add a key again." action="Remove key" onClose={() => setConfirming(false)} onConfirm={() => void attempt(clearKey)} />
       )}
     </div>
   )

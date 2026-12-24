@@ -39,6 +39,8 @@ export interface Project {
 
 export interface KeyStatus {
   hasKey: boolean
+  /** True when the key in use came with the app rather than from the user. */
+  builtIn: boolean
   /** Last four characters, so the user can tell keys apart. */
   hint: string | null
   /** False when the OS offers no encryption and the key is only held in memory. */

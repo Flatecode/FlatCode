@@ -48,6 +48,8 @@ jobs:
         run: npm run dist
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          # Optional. Ships inside the app, where anyone who downloads it can extract it.
+          FLATCODE_BUILT_IN_GROQ_KEY: ${{ secrets.GROQ_API_KEY }}
 
       # The same tests a person would do by hand, on the packaged app, with a stand-in for Groq.
       - name: Test the packaged app

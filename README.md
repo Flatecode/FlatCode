@@ -14,7 +14,9 @@ command, and by default nothing changes until you approve it.
    - `FlatCode-Setup-<version>.exe` installs it.
    - `FlatCode-Portable-<version>.exe` runs without installing.
 2. The files are not code-signed, so Windows SmartScreen may warn you. Choose **More info**, then **Run anyway**.
-3. Create an API key at [console.groq.com/keys](https://console.groq.com/keys) and paste it into FlatCode when it asks.
+3. If FlatCode asks for a key, create one at [console.groq.com/keys](https://console.groq.com/keys) and paste it in.
+   Builds that come with a key skip this. Everyone using such a build shares that key's limits, and you can add your
+   own in Settings.
 4. Open a project folder.
 
 If [Git for Windows](https://git-scm.com/download/win) is installed, the agent uses its Bash. Otherwise it uses
@@ -64,8 +66,9 @@ through a browser (OAuth) is not supported.
 
 ## Safety
 
-- Your Groq key and connector secrets are encrypted for your Windows account through Electron's `safeStorage`.
+- A Groq key you add, and connector secrets, are encrypted for your Windows account through Electron's `safeStorage`.
   The Groq key goes only to `api.groq.com` and is removed from logs.
+- A key that comes built into the app is **not** protected: anyone who has the `.exe` can extract it.
 - Your messages, and the files and output the agent reads, are sent to Groq. That is how it works, so do not
   open folders you may not share with Groq.
 - File tools stay inside the project folder, and links that lead out of it count as outside. **Commands are
@@ -102,7 +105,12 @@ The tests use a local stand-in for Groq and need no key.
 
 `.github/workflows/build.yml` runs on pushes to `main`, on version tags and by hand. On Windows it lints,
 typechecks, tests and builds, then runs the end-to-end tests on the packaged app and starts both `.exe` files.
-To publish a release with both attached:
+
+To ship builds with a Groq key inside, add it as a repository secret named `GROQ_API_KEY`. Everyone who can download
+the app can extract that key, so use one made only for this, on an account with a spending limit. Without the secret,
+FlatCode asks each person for their own key.
+
+To publish a release with both `.exe` files attached:
 
 ```sh
 git tag v0.1.0

@@ -5,9 +5,9 @@ import { KeyForm } from './KeyForm'
 import { Logo } from './Logo'
 import { Button, cx } from './ui'
 
-/** First run: a key, then a folder. */
+/** First run: a key, unless the app came with one, then a folder. */
 export function Setup() {
-  const hasKey = useApp((state) => state.key.hasKey)
+  const { hasKey, builtIn } = useApp((state) => state.key)
   return (
     <main className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-8">
       <div className="w-full max-w-[460px]">
@@ -15,10 +15,12 @@ export function Setup() {
         <h1 className="mt-5 text-xl font-semibold tracking-tight">Set up FlatCode</h1>
         <p className="mt-1.5 text-base text-balance text-ink-2">A coding agent that reads, edits and runs your project, using models on Groq.</p>
         <ol className="mt-8 flex flex-col gap-6">
-          <Step number={1} title="Connect Groq" done={hasKey} active={!hasKey}>
-            {hasKey ? <p className="text-ink-3">Your key works and is saved.</p> : <KeyForm submitLabel="Check and save" />}
-          </Step>
-          <Step number={2} title="Open a project folder" done={false} active={hasKey}>
+          {!builtIn && (
+            <Step number={1} title="Connect Groq" done={hasKey} active={!hasKey}>
+              {hasKey ? <p className="text-ink-3">Your key works and is saved.</p> : <KeyForm submitLabel="Check and save" />}
+            </Step>
+          )}
+          <Step number={builtIn ? 1 : 2} title="Open a project folder" done={false} active={hasKey}>
             <p className="mb-3 text-ink-3">The agent stays inside this folder unless you approve otherwise.</p>
             <Button variant={hasKey ? 'primary' : 'default'} icon={FolderOpen} onClick={() => void pickProject()}>
               Open folder

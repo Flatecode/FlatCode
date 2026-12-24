@@ -7,6 +7,9 @@ import { createServices, type Services } from './services'
 import { isInside } from './tools/paths'
 import { logError } from './util'
 
+/** Filled in by the build, empty when it had no key. */
+declare const __BUILT_IN_GROQ_KEY__: string
+
 const SCHEME = 'flatcode'
 const APP_ORIGIN = `${SCHEME}://app`
 const RENDERER_DIR = join(import.meta.dirname, '../renderer')
@@ -137,6 +140,8 @@ async function start(): Promise<void> {
     },
     fetch: netFetch,
     groqBaseUrl: groqBaseUrl(),
+    // The stand-in server used by tests never gets the real key.
+    builtInKey: groqBaseUrl() ? null : __BUILT_IN_GROQ_KEY__ || null,
     setTitleBar: (dark) => {
       if (window && process.platform !== 'darwin') window.setTitleBarOverlay(overlay(dark))
     },

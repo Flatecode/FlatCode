@@ -5,8 +5,12 @@ import { defineConfig } from 'electron-vite'
 
 const shared = { '@shared': resolve('src/shared') }
 
+/** Built into the app so people need no key of their own. Anyone who has the app can extract it. */
+const builtInKey = (process.env.FLATCODE_BUILT_IN_GROQ_KEY ?? '').trim()
+
 export default defineConfig({
   main: {
+    define: { __BUILT_IN_GROQ_KEY__: JSON.stringify(builtInKey) },
     resolve: { alias: shared },
     build: { rollupOptions: { input: 'src/main/index.ts' } }
   },
