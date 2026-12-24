@@ -244,6 +244,19 @@ export interface McpServerView extends McpServerInput {
   error: string | null
   tools: McpToolInfo[]
 }
+/** Services with their own Connect button. */
+export type ServiceId = 'github' | 'roblox'
+export type ConnectRequest = { service: 'github'; token: string } | { service: 'roblox' }
+export interface ConnectResult {
+  server: McpServerView
+  account: string | null
+}
+/** Recognizes a connector to a known service, however it was added. */
+export function serviceOf(transport: McpTransport): ServiceId | null {
+  if (transport.type === 'http') return /^https:\/\/api\.githubcopilot\.com\//i.test(transport.url) ? 'github' : null
+  return /roblox.*[\\/](mcp\.bat|StudioMCP)$/i.test([transport.command, ...transport.args].join(' ')) ? 'roblox' : null
+}
+
 export type McpTestResult = { ok: true; tools: McpToolInfo[] } | { ok: false; error: string }
 
 export interface AppInfo {

@@ -55,9 +55,19 @@ background, which you can stop there.
 **Web.** Search uses DuckDuckGo and falls back to Groq's own browser search, which uses tokens from your account.
 You can pick one in Settings. Results always show their links.
 
-**Connectors.** Settings → Connectors adds [MCP](https://modelcontextprotocol.io) servers, either local commands
+**GitHub.** Click **Connect GitHub** on the start screen or in Settings → Connectors. It opens GitHub's token page
+with the permissions filled in; choose which repositories to allow and paste the token back. The agent can then work
+with issues, pull requests, files and Actions there.
+
+**Roblox Studio.** In Studio, open Assistant, then its ... menu and **Manage MCP Servers**, and turn on **Enable
+Studio as MCP server**. Then click **Connect Roblox Studio**. The agent can read and edit scripts and objects, run
+Luau and playtest in the places you open. This uses the server that comes with Studio, so keep Studio up to date.
+Pictures and videos that Studio returns are not shown to the model.
+
+**Other connectors.** Settings → Connectors adds [MCP](https://modelcontextprotocol.io) servers, either local commands
 (stdio) or Streamable HTTP addresses. Up to 10 can be on at once. Test a connection before saving it, and see each
-server's status, errors and tools in the list. HTTP servers can use fixed headers such as an API token. Signing in
+server's status, errors and tools in the list. When connectors offer more tools than fit your Groq plan, the agent
+sees their names and loads the ones it needs. HTTP servers can use fixed headers such as an API token. Signing in
 through a browser (OAuth) is not supported.
 
 ![The connectors list, with one connected server and several that cannot be reached](docs/connectors.png)

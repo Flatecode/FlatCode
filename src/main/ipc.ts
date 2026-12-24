@@ -1,7 +1,6 @@
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 import { app, dialog, ipcMain, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
-import { z } from 'zod'
 import { INVOKE_CHANNELS, type EventChannel, type InvokeChannel } from '@shared/channels'
 import { ipcInputs, type IpcEvents, type IpcOutputs, type IpcParsed, type IpcResult } from '@shared/ipc'
 import type { Chat } from '@shared/types'
@@ -32,7 +31,7 @@ export function registerIpc(
     ipcMain.handle(channel, async (event, raw: unknown): Promise<IpcResult<unknown>> => {
       if (!isTrustedSender(event, getWindow(), isTrustedUrl)) return { ok: false, error: 'Request refused.' }
       const parsed = ipcInputs[channel].safeParse(raw)
-      if (!parsed.success) return { ok: false, error: z.prettifyError(parsed.error).replace(/^✖ /gm, '') }
+      if (!parsed.success) return { ok: false, error: parsed.error.issues.map((issue) => issue.message).join('\n') }
       try {
         const handler = handlers[channel] as (input: unknown) => unknown
         return { ok: true, value: await handler(parsed.data) }
@@ -212,6 +211,7 @@ function createHandlers(services: Services, getWindow: () => BrowserWindow | nul
     'mcp:remove': ({ id }) => mcp.remove(id),
     'mcp:set-enabled': ({ id, enabled }) => mcp.setEnabled(id, enabled),
     'mcp:reconnect': ({ id }) => mcp.reconnect(id),
-    'mcp:test': ({ id, server }) => mcp.test(id, server)
+    'mcp:test': ({ id, server }) => mcp.test(id, server),
+    'mcp:connect-service': (request) => mcp.connectService(request)
   }
 }

@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { startHttp } from '../fixtures/mcp-server.mjs'
 import type { MockReply } from '../fixtures/mock-groq'
+import { tempDir, writeFiles } from '../fixtures/harness'
 import { launch, send, setUp, type RunningApp } from './app'
 
 let running: RunningApp
@@ -332,6 +333,49 @@ test('a Streamable HTTP connector works, and a refused login says so', async () 
   } finally {
     server.close()
   }
+})
+
+test('GitHub and Roblox Studio have their own connect buttons', async () => {
+  const windows = process.platform === 'win32'
+  const local = join(await tempDir(), 'Local App Data')
+  if (windows) {
+    // The same launcher file Roblox Studio puts here, starting a stand-in server. The space is deliberate.
+    const fixture = resolve('tests/fixtures/mcp-server.mjs')
+    await writeFiles(local, { 'Roblox/mcp.bat': `@echo off\r\nnode "${fixture}" stdio\r\n` })
+  }
+  running = await launch((_request, index) => (index === 0 ? call('mcp__roblox_studio__echo', { text: 'studio' }) : { text: 'All good.' }), {}, { LOCALAPPDATA: local })
+  const { page, shot } = running
+  await setUp(running)
+  await page.waitForTimeout(200)
+  await shot('19-start-connect')
+
+  await page.getByRole('button', { name: 'Connect GitHub' }).click()
+  const link = page.getByRole('link', { name: 'Create a token on GitHub' })
+  await expect(link).toHaveAttribute('href', /^https:\/\/github\.com\/settings\/personal-access-tokens\/new\?.*contents=write/)
+  await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeDisabled()
+  await page.getByLabel('GitHub token').fill('too short')
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
+  await expect(page.getByRole('alert')).toHaveText('That does not look like a GitHub token.')
+  await shot('20-connect-github')
+  await page.getByRole('button', { name: 'All connectors' }).click()
+  await page.waitForTimeout(200)
+  await shot('21-connectors-services')
+
+  await page.getByRole('dialog').getByRole('button', { name: 'Connect Roblox Studio' }).click()
+  await shot('22-connect-roblox')
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
+  if (!windows) {
+    await expect(page.getByRole('alert')).toContainText(/Roblox Studio (only runs on|was not found)/)
+    return
+  }
+  await expect(page.getByText('Roblox Studio is connected.')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByTestId('connector-count')).toHaveText('1 of 10 on')
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Connect Roblox Studio' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await send(page, 'Say hi in Studio')
+  await page.locator('[data-tool=mcp__roblox_studio__echo]').getByRole('button', { name: 'Allow', exact: true }).click()
+  await expect(page.getByText('All good.')).toBeVisible()
+  expect(JSON.stringify(running.groq.requests.at(-1)?.messages)).toContain('echo: studio')
 })
 
 test('web pages are fetched live, with redirects to other sites held back', async () => {

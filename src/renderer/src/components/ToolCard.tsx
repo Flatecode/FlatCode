@@ -34,7 +34,8 @@ const TOOLS: Record<string, { icon: LucideIcon; verb: string }> = {
   stop_command: { icon: Ban, verb: 'Stop process' },
   web_search: { icon: Globe, verb: 'Search the web' },
   web_fetch: { icon: Globe, verb: 'Open page' },
-  update_todos: { icon: ListTodo, verb: 'Update plan' }
+  update_todos: { icon: ListTodo, verb: 'Update plan' },
+  load_connector_tools: { icon: Plug, verb: 'Load tools' }
 }
 
 function StatusMark({ item }: { item: ToolItem }) {

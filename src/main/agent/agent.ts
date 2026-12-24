@@ -36,9 +36,8 @@ import {
 import { ApprovalBroker, decide } from './permissions'
 import { detectChecks, loadInstructions, topLevelListing } from './project'
 import { buildSystemPrompt } from './prompt'
+import { LOADER, loaderTool, markLoaded, selectTools } from './tool-loader'
 
-/** Groq accepts at most 128 tools in one request. */
-export const MAX_TOOLS = 128
 const MAX_BAD_CALLS = 3
 const MAX_REPEATS = 3
 
@@ -63,6 +62,8 @@ export interface AgentDeps {
 interface Session {
   files: FileTracker
   remembered: Set<string>
+  /** Connector tools the model asked for, newest last. */
+  loadedTools: string[]
 }
 
 interface Run {
@@ -216,6 +217,10 @@ export class Agent {
       } catch (error) {
         if (!(error instanceof GroqError) || !error.badToolCall || ++badCalls > MAX_BAD_CALLS) throw error
         // Groq rejects malformed calls before we see them. Tell the model what was wrong and go on.
+        // It may have called a connector tool that was not loaded yet, so load it for the next try.
+        const wrote = `${error.message} ${error.failedGeneration ?? ''}`
+        const missing = this.deps.getTools().filter(({ name }) => name.startsWith('mcp__') && new RegExp(`${name}(?![\\w-])`).test(wrote))
+        markLoaded(session.loadedTools, missing.map(({ name }) => name))
         const attempt = error.failedGeneration ? ` You wrote: ${error.failedGeneration.slice(0, 1500)}` : ''
         this.notice(chat, {
           level: 'info',
@@ -307,11 +312,12 @@ export class Agent {
       }
       chat.model = model.id
     }
-    const tools = this.toolDefinitions(chat)
+    const { loadedTools } = this.session(chat.id)
 
     let shrink = 1
     for (let attempt = 0; ; attempt++) {
       const budget = computeBudget(model, this.tokensPerMinute.get(model.id) ?? null, shrink)
+      const tools = selectTools(this.deps.getTools(), loadedTools, budget.prompt)
       const system = await this.systemPrompt(chat, checks, budget)
       const messages = await this.fit(chat, run, model, system, tools, budget)
       try {
@@ -444,20 +450,6 @@ export class Agent {
     return reasoningOptions(modelId, this.deps.getSettings().reasoningEffort)
   }
 
-  private toolDefinitions(chat: Chat): GroqTool[] {
-    const all = this.deps.getTools()
-    if (all.length > MAX_TOOLS && !chat.items.some((item) => item.kind === 'notice' && item.text.includes('tool limit'))) {
-      this.notice(chat, {
-        level: 'warning',
-        text: `Your connectors offer more tools than Groq's tool limit of ${MAX_TOOLS}. ${all.length - MAX_TOOLS} are left out. Turn off connectors you do not need.`
-      })
-    }
-    return all.slice(0, MAX_TOOLS).map(({ name, description, parameters }) => ({
-      type: 'function',
-      function: { name, description, parameters }
-    }))
-  }
-
   private async systemPrompt(chat: Chat, checks: string[], budget: Budget): Promise<string> {
     const [instructions, listing] = await Promise.all([
       loadInstructions(chat.projectPath),
@@ -569,7 +561,8 @@ export class Agent {
     }
 
     try {
-      const tool = this.deps.getTools().find((candidate) => candidate.name === call.name)
+      const available = this.deps.getTools()
+      const tool = call.name === LOADER ? loaderTool(available, session.loadedTools) : available.find(({ name }) => name === call.name)
       if (!tool) throw new ToolInputError(`There is no tool called ${call.name}.`)
       let args: unknown
       try {
@@ -648,7 +641,7 @@ export class Agent {
   // ---- Chat items and events ------------------------------------------------------------------
 
   private session(chatId: string): Session {
-    const session = this.sessions.get(chatId) ?? { files: new FileTracker(), remembered: new Set() }
+    const session = this.sessions.get(chatId) ?? { files: new FileTracker(), remembered: new Set(), loadedTools: [] }
     this.sessions.set(chatId, session)
     return session
   }

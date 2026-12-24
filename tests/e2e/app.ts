@@ -17,7 +17,7 @@ export interface RunningApp {
 }
 
 /** Starts the built app, or the packaged one when FLATCODE_EXE points at it. */
-export async function launch(script: MockScript, files: Record<string, string> = {}): Promise<RunningApp> {
+export async function launch(script: MockScript, files: Record<string, string> = {}, extraEnv: Record<string, string> = {}): Promise<RunningApp> {
   const root = await tempDir()
   const project = join(root, 'todo-api')
   const dataDir = join(root, 'data')
@@ -36,7 +36,7 @@ export async function launch(script: MockScript, files: Record<string, string> =
     const app = await _electron.launch({
       ...(executablePath ? { executablePath } : {}),
       args: executablePath ? args : [resolve('.'), ...args],
-      env: { ...env, FLATCODE_GROQ_BASE_URL: baseUrl } as Record<string, string>
+      env: { ...env, ...extraEnv, FLATCODE_GROQ_BASE_URL: baseUrl } as Record<string, string>
     })
     const page = await app.firstWindow()
     page.on('pageerror', (error) => console.error('page error:', error))

@@ -40,7 +40,8 @@ export const INVOKE_CHANNELS = [
   'mcp:remove',
   'mcp:set-enabled',
   'mcp:reconnect',
-  'mcp:test'
+  'mcp:test',
+  'mcp:connect-service'
 ] as const
 export type InvokeChannel = (typeof INVOKE_CHANNELS)[number]
 

@@ -8,6 +8,7 @@ import {
   type ChatSummary,
   type ContextUsage,
   type KeyStatus,
+  type ServiceId,
   type McpServerView,
   type ModelInfo,
   type PermissionMode,
@@ -71,6 +72,8 @@ export interface AppState {
   /** Bumped when files on disk may have changed. */
   filesVersion: number
   settingsTab: SettingsTab | null
+  /** The service being connected, on the Connectors tab. */
+  connecting: ServiceId | null
   paletteOpen: boolean
   toasts: Toast[]
 }
@@ -105,6 +108,7 @@ export const useApp = create<AppState>(() => ({
   openDiff: null,
   filesVersion: 0,
   settingsTab: null,
+  connecting: null,
   paletteOpen: false,
   toasts: []
 }))
@@ -371,7 +375,8 @@ export function togglePanel(tab?: PanelTab): void {
   set({ panelOpen: open, panelTab: tab ?? panelTab })
 }
 export const toggleSidebar = (): void => set((state) => ({ sidebarOpen: !state.sidebarOpen }))
-export const openSettings = (settingsTab: SettingsTab = 'groq'): void => set({ settingsTab, paletteOpen: false })
+export const openSettings = (settingsTab: SettingsTab = 'groq', connecting: ServiceId | null = null): void =>
+  set({ settingsTab, connecting, paletteOpen: false })
 export const closeSettings = (): void => set({ settingsTab: null })
 export const setPalette = (paletteOpen: boolean): void => set({ paletteOpen })
 export const skipSetup = (): void => set({ setupSkipped: true })

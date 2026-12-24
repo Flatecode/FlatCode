@@ -51,6 +51,7 @@ export async function readJson(path: string): Promise<unknown> {
 
 const SECRET_PATTERNS: [RegExp, string][] = [
   [/gsk_[A-Za-z0-9]{8,}/g, 'gsk_[redacted]'],
+  [/\b(github_pat|gh[opsur])_[A-Za-z0-9_]{8,}/g, '$1_[redacted]'],
   [/(bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, '$1[redacted]']
 ]
 export function redact(text: string): string {

@@ -23,6 +23,7 @@ import {
   useApp
 } from '../lib/store'
 import { useDark } from '../lib/theme'
+import { SERVICES } from './ConnectService'
 import { cx, Dialog, Kbd } from './ui'
 
 interface Command {
@@ -49,6 +50,7 @@ function useCommands(): Command[] {
       { id: 'panel', group: 'Actions', label: 'Toggle side panel', icon: PanelRight, keys: `${MOD}+J`, run: () => togglePanel() },
       { id: 'settings', group: 'Actions', label: 'Settings', icon: Settings, keys: `${MOD}+,`, run: () => openSettings('groq') },
       { id: 'connectors', group: 'Actions', label: 'Manage connectors', icon: Plug, run: () => openSettings('connectors') },
+      ...SERVICES.map(({ id, name }): Command => ({ id: `connect:${id}`, group: 'Actions', label: `Connect ${name}`, icon: Plug, run: () => openSettings('connectors', id) })),
       {
         id: 'theme',
         group: 'Actions',

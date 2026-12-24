@@ -7,6 +7,8 @@ import { z } from 'zod'
 import { mcpServerInput } from '@shared/ipc'
 import {
   MCP_MAX_ENABLED,
+  type ConnectRequest,
+  type ConnectResult,
   type McpSecretEntry,
   type McpServerInput,
   type McpServerView,
@@ -17,6 +19,7 @@ import {
 import type { FetchLike } from '../groq/client'
 import type { SecretStore } from '../secrets'
 import { childEnv, windowsCommandExists } from '../terminal/shells'
+import { describeService, GITHUB } from './services'
 import { ToolInputError, type Tool } from '../tools/types'
 import { wrapUntrusted } from '../tools/untrusted'
 import { errorMessage, logError, newId, readJson, truncateMiddle, writeFileAtomic } from '../util'
@@ -141,6 +144,19 @@ export class McpManager {
     } finally {
       await client?.close().catch(() => undefined)
     }
+  }
+
+  /** One-click setup. Connecting again replaces the old details, such as an expired token. */
+  async connectService(request: ConnectRequest, github = GITHUB): Promise<ConnectResult> {
+    const { input, account, hint } = await describeService(request, this.fetchFn, github)
+    const target = ({ transport }: McpServerInput): string => (transport.type === 'http' ? transport.url : transport.command)
+    const existing = this.servers.find((server) => target(server) === target(input))
+    if (!existing?.enabled) this.requireFreeSlot()
+    const result = await this.test(null, input)
+    if (!result.ok) throw new Error(hint ? `${result.error}\n${hint}` : result.error)
+    if (result.tools.length === 0) throw new Error(`It connected but offers no tools.${hint ? ` ${hint}` : ''}`)
+    const server = await this.save(existing?.id ?? null, existing ? { ...input, name: existing.name } : input)
+    return { server, account }
   }
 
   async closeAll(): Promise<void> {

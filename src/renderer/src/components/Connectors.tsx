@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { MCP_MAX_ENABLED, type McpSecretEntry, type McpServerInput, type McpServerView, type McpTestResult, type McpToolInfo } from '@shared/types'
 import { api, messageOf } from '../lib/api'
 import { attempt, useApp } from '../lib/store'
+import { ConnectService, ServiceCards } from './ConnectService'
 import { Button, Confirm, cx, Field, IconButton, inputClass, Spinner, Toggle } from './ui'
 
 const STATUS = {
@@ -14,10 +15,12 @@ const STATUS = {
 
 export function Connectors() {
   const servers = useApp((state) => state.connectors)
+  const connecting = useApp((state) => state.connecting)
   const [editing, setEditing] = useState<McpServerView | 'new' | null>(null)
   const enabled = servers.filter((server) => server.enabled).length
   const full = enabled >= MCP_MAX_ENABLED
 
+  if (connecting) return <ConnectService key={connecting} service={connecting} />
   if (editing) return <ConnectorForm server={editing === 'new' ? null : editing} full={full} onDone={() => setEditing(null)} />
   return (
     <div>
@@ -27,6 +30,7 @@ export function Connectors() {
           Add connector
         </Button>
       </div>
+      <ServiceCards />
       <div className="mt-4 mb-2 flex items-center gap-2 text-ink-3">
         <span className="tabular" data-testid="connector-count">
           {enabled} of {MCP_MAX_ENABLED} on
@@ -34,10 +38,10 @@ export function Connectors() {
         {full && <span className="text-warn">Turn one off to use another.</span>}
       </div>
       {servers.length === 0 ? (
-        <div className="flex flex-col items-center rounded-lg border border-dashed border-line-strong px-6 py-10 text-center">
+        <div className="flex flex-col items-center rounded-lg border border-dashed border-line-strong px-6 py-7 text-center">
           <Plug size={20} strokeWidth={1.5} className="mb-2 text-ink-3" aria-hidden />
           <p className="font-medium">No connectors yet</p>
-          <p className="text-ink-3">Add a local command or a Streamable HTTP address.</p>
+          <p className="text-ink-3">Connect a service above, or add any other MCP server.</p>
         </div>
       ) : (
         <ul className="flex flex-col divide-y divide-line rounded-lg border border-line">

@@ -110,11 +110,12 @@ describe('storage', () => {
 
   it('keeps keys out of logs', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    logError('x', new Error(`failed with ${key} and Authorization: Bearer abcdefgh12345`))
+    logError('x', new Error(`failed with ${key}, github_pat_11ABCDEFG0123 and Authorization: Bearer abcdefgh12345`))
     const line = String(spy.mock.calls[0]?.[0])
     spy.mockRestore()
     expect(line).not.toContain(key)
     expect(line).not.toContain('abcdefgh12345')
+    expect(line).not.toContain('11ABCDEFG0123')
     expect(redact('nothing here')).toBe('nothing here')
   })
 

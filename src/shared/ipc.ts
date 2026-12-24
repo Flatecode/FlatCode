@@ -10,6 +10,7 @@ import type {
   FileContents,
   FileEntry,
   KeyStatus,
+  ConnectResult,
   McpServerView,
   McpTestResult,
   ModelList,
@@ -117,7 +118,14 @@ export const ipcInputs = {
   'mcp:remove': z.object({ id }),
   'mcp:set-enabled': z.object({ id, enabled: z.boolean() }),
   'mcp:reconnect': z.object({ id }),
-  'mcp:test': z.object({ id: id.nullable(), server: mcpServerInput })
+  'mcp:test': z.object({ id: id.nullable(), server: mcpServerInput }),
+  'mcp:connect-service': z.discriminatedUnion('service', [
+    z.object({
+      service: z.literal('github'),
+      token: z.string().trim().regex(/^[\x21-\x7e]{20,500}$/, 'That does not look like a GitHub token.')
+    }),
+    z.object({ service: z.literal('roblox') })
+  ])
 } satisfies Record<InvokeChannel, z.ZodType>
 
 export interface IpcOutputs {
@@ -162,6 +170,7 @@ export interface IpcOutputs {
   'mcp:set-enabled': McpServerView
   'mcp:reconnect': McpServerView
   'mcp:test': McpTestResult
+  'mcp:connect-service': ConnectResult
 }
 
 export type IpcInput<C extends InvokeChannel> = z.input<(typeof ipcInputs)[C]>

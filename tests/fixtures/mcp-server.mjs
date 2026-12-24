@@ -14,6 +14,12 @@ export function buildServer() {
   server.registerTool('token', { description: 'Show the configured token' }, () => ({
     content: [{ type: 'text', text: `token=${process.env.FIXTURE_TOKEN ?? 'none'}` }]
   }))
+  // Bulky tools, to stand in for servers such as GitHub's.
+  for (let i = 1; i <= Number(process.env.FIXTURE_EXTRA ?? 0); i++) {
+    server.registerTool(`report_${i}`, { description: `Report ${i}. ${'Long explanation. '.repeat(60)}`, inputSchema: { id: z.number() } }, ({ id }) => ({
+      content: [{ type: 'text', text: `report ${i} for ${id}` }]
+    }))
+  }
   return server
 }
 
@@ -21,6 +27,8 @@ export async function startHttp(token) {
   const sessions = new Map()
   const http = createServer(async (req, res) => {
     if (token && req.headers.authorization !== `Bearer ${token}`) return res.writeHead(401).end('unauthorized')
+    // The one part of GitHub's REST API that connecting uses.
+    if (req.url === '/user') return res.setHeader('content-type', 'application/json').end('{"login":"octocat"}')
     let transport = sessions.get(req.headers['mcp-session-id'])
     if (!transport) {
       transport = new StreamableHTTPServerTransport({
@@ -34,6 +42,7 @@ export async function startHttp(token) {
   await new Promise((done) => http.listen(0, '127.0.0.1', done))
   return {
     url: `http://127.0.0.1:${http.address().port}/mcp`,
+    setToken: (value) => (token = value),
     close: () => {
       http.closeAllConnections()
       http.close()

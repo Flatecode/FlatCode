@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { McpManager, uniqueName } from '../../src/main/mcp/manager'
 import { SecretStore } from '../../src/main/secrets'
-import { MCP_MAX_ENABLED, type McpServerInput, type McpServerView } from '../../src/shared/types'
+import { MCP_MAX_ENABLED, serviceOf, type McpServerInput, type McpServerView } from '../../src/shared/types'
 import { createHarness, fakeEncryptor, script, tempDir, until } from '../fixtures/harness'
 import { startHttp } from '../fixtures/mcp-server.mjs'
 
@@ -105,6 +105,59 @@ describe('McpManager', () => {
     const input = stdio('Missing')
     if (input.transport.type === 'stdio') input.transport.command = 'no-such-program-here'
     expect(await manager.save(null, input)).toMatchObject({ status: 'error', error: expect.stringContaining('not found') })
+  })
+
+  it('connects GitHub with a token, and replaces it when connecting again', async () => {
+    const [good, renewed] = ['github_pat_aaaaaaaaaaaaaaaaaaaa', 'github_pat_bbbbbbbbbbbbbbbbbbbb']
+    const server = await startHttp(good)
+    const at = { api: new URL('/', server.url).origin, mcp: server.url }
+    try {
+      await expect(manager.connectService({ service: 'github', token: renewed }, at)).rejects.toThrow('GitHub rejected this token')
+      expect(manager.list()).toEqual([])
+      const { server: view, account } = await manager.connectService({ service: 'github', token: good }, at)
+      expect(account).toBe('octocat')
+      expect(view).toMatchObject({ name: 'GitHub', status: 'connected', enabled: true })
+      expect(JSON.stringify(manager.list())).not.toContain(good)
+      expect(await readFile(join(dir, 'connectors.json'), 'utf8')).not.toContain(good)
+
+      server.setToken(renewed)
+      await manager.connectService({ service: 'github', token: renewed }, at)
+      expect(manager.list()).toHaveLength(1)
+      expect(manager.list()[0]).toMatchObject({ id: view.id, status: 'connected' })
+    } finally {
+      server.close()
+    }
+  })
+
+  it('counts connected services towards the limit', async () => {
+    for (let i = 1; i <= MCP_MAX_ENABLED; i++) await manager.save(null, dead(`s${i}`))
+    const server = await startHttp()
+    try {
+      const at = { api: new URL('/', server.url).origin, mcp: server.url }
+      await expect(manager.connectService({ service: 'github', token: 'x'.repeat(30) }, at)).rejects.toThrow('up to 10')
+    } finally {
+      server.close()
+    }
+  })
+
+  it('says plainly when Roblox Studio is not there', async () => {
+    const saved = process.env.LOCALAPPDATA
+    process.env.LOCALAPPDATA = dir
+    try {
+      await expect(manager.connectService({ service: 'roblox' })).rejects.toThrow(/Roblox Studio (was not found|only runs on)/)
+    } finally {
+      if (saved === undefined) delete process.env.LOCALAPPDATA
+      else process.env.LOCALAPPDATA = saved
+    }
+  })
+
+  it('recognizes known services however they were added', () => {
+    const local = (command: string, args: string[] = []): McpServerInput['transport'] => ({ type: 'stdio', command, args, env: [] })
+    expect(serviceOf({ type: 'http', url: 'https://api.githubcopilot.com/mcp/', headers: [] })).toBe('github')
+    expect(serviceOf({ type: 'http', url: 'https://example.com/?x=https://api.githubcopilot.com/', headers: [] })).toBeNull()
+    expect(serviceOf(local('C:\\Users\\Jo Do\\AppData\\Local\\Roblox\\mcp.bat'))).toBe('roblox')
+    expect(serviceOf(local('cmd.exe', ['/c', '%LOCALAPPDATA%\\Roblox\\mcp.bat']))).toBe('roblox')
+    expect(serviceOf(local('npx', ['some-server']))).toBeNull()
   })
 
   it('makes valid, unique tool names', () => {

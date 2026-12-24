@@ -34,7 +34,9 @@ import {
   stopRun,
   useApp
 } from '../lib/store'
+import { useMissingServices } from './ConnectService'
 import { Logo } from './Logo'
+import { ServiceLogo } from './ServiceLogo'
 import { CopyButton, Markdown } from './Markdown'
 import { ToolCard } from './ToolCard'
 import { Button, cx, Empty, IconButton, Loading, Menu, Spinner } from './ui'
@@ -78,6 +80,7 @@ export function Chat() {
 }
 
 function Start({ name }: { name: string }) {
+  const missing = useMissingServices()
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-8 pb-6 text-center">
       <Logo size={34} />
@@ -86,6 +89,15 @@ function Start({ name }: { name: string }) {
         Describe a feature, a bug or a question. The agent reads the code, makes the change and checks its work. Put standing
         instructions in a FLATCODE.md file.
       </p>
+      {missing.length > 0 && (
+        <div className="mt-6 flex gap-2">
+          {missing.map(({ id, name: service }) => (
+            <Button key={id} onClick={() => openSettings('connectors', id)}>
+              <ServiceLogo service={id} size={14} /> Connect {service}
+            </Button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
