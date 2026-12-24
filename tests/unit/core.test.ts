@@ -177,6 +177,20 @@ describe('processes', () => {
   })
 })
 
+describe('shells', () => {
+  // On Windows this covers Git Bash, both PowerShells and cmd. Elsewhere they all resolve to bash.
+  it.each(['bash', 'pwsh', 'powershell', 'cmd'] as const)('%s runs in the folder with quotes, UTF-8 output and the real exit code', async (choice) => {
+    const dir = await tempDir()
+    await writeFile(join(dir, 'say it.js'), "console.log(process.cwd()); console.log('h\u00e9llo \u2713 ' + process.argv[2]); process.exit(3)")
+    const manager = new ProcessManager(() => undefined)
+    const options = { command: 'node "say it.js" "two words"', cwd: dir, shell: resolveShell(choice) }
+    const result = await manager.run(options, 30_000, new AbortController().signal, () => undefined)
+    expect(result.output).toContain('h\u00e9llo \u2713 two words')
+    expect(result.output.toLowerCase()).toContain(dir.toLowerCase())
+    expect(result.exitCode).toBe(3)
+  }, 40_000)
+})
+
 describe('IPC contract', () => {
   it('has a validator for every channel', () => {
     expect(Object.keys(ipcInputs).sort()).toEqual([...INVOKE_CHANNELS].sort())
