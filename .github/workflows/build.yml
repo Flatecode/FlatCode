@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, claude/sharp-pasteur-edrgup]
     tags: ['v*']
   workflow_dispatch:
 
